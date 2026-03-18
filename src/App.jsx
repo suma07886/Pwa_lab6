@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { motion } from "framer-motion";
 
 function App() {
   const [recipes, setRecipes] = useState([]);
@@ -6,32 +7,49 @@ function App() {
   const [ingredients, setIngredients] = useState("");
   const [image, setImage] = useState(null);
   const [suggestion, setSuggestion] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  // Load saved recipes
+  const API_KEY = "YOUR_OPENAI_API_KEY";
+
   useEffect(() => {
     const saved = localStorage.getItem("recipes");
     if (saved) setRecipes(JSON.parse(saved));
   }, []);
 
-  // Save recipes
   useEffect(() => {
     localStorage.setItem("recipes", JSON.stringify(recipes));
   }, [recipes]);
 
-  // AI-like suggestion logic
-  const getSuggestion = (text) => {
-    text = text.toLowerCase();
+  const getAISuggestion = async () => {
+    if (!ingredients) return;
 
-    if (text.includes("tomato"))
-      return "🍅 No tomatoes? Try tamarind or curd.";
-    if (text.includes("milk"))
-      return "🥛 No milk? Use plant milk or water + butter.";
-    if (text.includes("egg"))
-      return "🥚 No eggs? Use banana or yogurt.";
-    if (text.includes("butter"))
-      return "🧈 No butter? Use oil or ghee.";
+    setLoading(true);
 
-    return "✨ Try similar spices or seasonal veggies!";
+    try {
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: "gpt-4o-mini",
+          messages: [
+            {
+              role: "user",
+              content: `Suggest ingredient substitutes for: ${ingredients}`,
+            },
+          ],
+        }),
+      });
+
+      const data = await res.json();
+      setSuggestion(data.choices[0].message.content);
+    } catch (err) {
+      setSuggestion("⚠️ AI not working, try again");
+    }
+
+    setLoading(false);
   };
 
   const handleAdd = () => {
@@ -41,7 +59,7 @@ function App() {
       title,
       ingredients,
       image,
-      suggestion: getSuggestion(ingredients),
+      suggestion,
     };
 
     setRecipes([newRecipe, ...recipes]);
@@ -53,54 +71,55 @@ function App() {
 
   const handleImage = (e) => {
     const file = e.target.files[0];
-    if (file) {
-      setImage(URL.createObjectURL(file));
-    }
+    if (file) setImage(URL.createObjectURL(file));
   };
 
   return (
     <div style={styles.container}>
-      <h1 style={styles.heading}>🍽 Recipe Swap</h1>
+      <h1>🍽 Smart Recipe AI</h1>
 
       <div style={styles.form}>
         <input
           style={styles.input}
-          placeholder="Recipe Name"
+          placeholder="Recipe name"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />
 
         <textarea
           style={styles.textarea}
-          placeholder="Enter ingredients..."
+          placeholder="Enter ingredients"
           value={ingredients}
-          onChange={(e) => {
-            setIngredients(e.target.value);
-            setSuggestion(getSuggestion(e.target.value));
-          }}
+          onChange={(e) => setIngredients(e.target.value)}
         />
 
         <input type="file" onChange={handleImage} />
 
-        {suggestion && (
-          <p style={styles.suggestion}>💡 {suggestion}</p>
-        )}
+        <button onClick={getAISuggestion} style={styles.aiBtn}>
+          🤖 Get AI Suggestion
+        </button>
 
-        <button style={styles.button} onClick={handleAdd}>
+        {loading && <p>Thinking...</p>}
+
+        {suggestion && <p style={styles.suggestion}>{suggestion}</p>}
+
+        <button onClick={handleAdd} style={styles.addBtn}>
           Add Recipe
         </button>
       </div>
 
       <div style={styles.grid}>
         {recipes.map((r, i) => (
-          <div key={i} style={styles.card}>
-            {r.image && (
-              <img src={r.image} alt="" style={styles.image} />
-            )}
+          <motion.div
+            key={i}
+            style={styles.card}
+            whileHover={{ scale: 1.05 }}
+          >
+            {r.image && <img src={r.image} style={styles.image} />}
             <h3>{r.title}</h3>
-            <p><b>Ingredients:</b> {r.ingredients}</p>
-            <p style={styles.suggestion}>💡 {r.suggestion}</p>
-          </div>
+            <p>{r.ingredients}</p>
+            <p style={styles.suggestion}>{r.suggestion}</p>
+          </motion.div>
         ))}
       </div>
     </div>
@@ -110,37 +129,35 @@ function App() {
 const styles = {
   container: {
     padding: "20px",
-    fontFamily: "Arial",
-    background: "#f5f5f5",
+    background: "#121212",
+    color: "#fff",
     minHeight: "100vh",
   },
-  heading: {
-    textAlign: "center",
-    color: "#333",
-  },
   form: {
-    background: "#fff",
+    background: "#1e1e1e",
     padding: "15px",
     borderRadius: "10px",
     marginBottom: "20px",
-    boxShadow: "0 2px 5px rgba(0,0,0,0.1)",
   },
   input: {
     width: "100%",
-    padding: "8px",
+    padding: "10px",
     marginBottom: "10px",
   },
   textarea: {
     width: "100%",
-    padding: "8px",
+    padding: "10px",
     marginBottom: "10px",
   },
-  button: {
-    padding: "10px",
-    background: "#4CAF50",
+  aiBtn: {
+    background: "#6200ea",
     color: "#fff",
-    border: "none",
-    borderRadius: "5px",
+    padding: "10px",
+    marginRight: "10px",
+  },
+  addBtn: {
+    background: "#03dac6",
+    padding: "10px",
   },
   grid: {
     display: "grid",
@@ -148,18 +165,16 @@ const styles = {
     gap: "15px",
   },
   card: {
-    background: "#fff",
+    background: "#1e1e1e",
     padding: "10px",
     borderRadius: "10px",
-    boxShadow: "0 2px 5px rgba(0,0,0,0.1)",
   },
   image: {
     width: "100%",
     borderRadius: "10px",
-    marginBottom: "10px",
   },
   suggestion: {
-    color: "green",
+    color: "#00ff9f",
   },
 };
 
